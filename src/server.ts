@@ -17,7 +17,8 @@ async function startServer(): Promise<void> {
         `Keramik Dinoyo API listening on port ${PORT}.`,
       )
     })
-  } catch {
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error)
     console.error('Server startup failed; check application configuration.')
     process.exit(1)
   }
