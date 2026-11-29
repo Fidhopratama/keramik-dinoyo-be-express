@@ -12,6 +12,7 @@ const sequelize = new Sequelize(
     dialectOptions: {
       ssl: {
         minVersion: 'TLSv1.2',
+        rejectUnauthorized: true,
       },
     },
     logging: false,
