@@ -1,3 +1,4 @@
+
 import type { Request, Response } from 'express'
 
 const bcrypt = require('bcrypt')
@@ -58,7 +59,7 @@ function userPayload(user: any) {
   }
 }
 
-// REGISTER
+// REGISTER CUSTOMER
 export async function register(
   req: Request<{}, {}, RegisterBody>,
   res: Response,
@@ -109,7 +110,6 @@ export async function register(
       })
     }
 
-    // Pendaftaran publik selalu menggunakan role customer.
     const userRole = await Role.findOne({
       where: { name: 'customer' },
     })
@@ -255,7 +255,6 @@ export async function login(
       })
     }
 
-    // Hanya admin yang boleh login ke dashboard admin.
     if (user.role?.name !== 'admin') {
       return res.status(403).json({
         success: false,
@@ -291,7 +290,6 @@ export async function login(
     })
   }
 }
-
 
 // LOGIN CUSTOMER MOBILE
 export async function customerLogin(
@@ -380,7 +378,6 @@ export async function customerLogin(
   }
 }
 
-
 // CEK SESSION ADMIN
 export async function me(
   req: AuthenticatedRequest,
@@ -418,7 +415,6 @@ export async function me(
       })
     }
 
-    // Periksa role terbaru langsung dari database.
     if (user.role?.name !== 'admin') {
       return res.status(403).json({
         success: false,
@@ -434,6 +430,66 @@ export async function me(
     })
   } catch (error: any) {
     console.error('Me error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Terjadi kesalahan pada server.',
+    })
+  }
+}
+
+// CEK SESSION CUSTOMER
+export async function customerMe(
+  req: AuthenticatedRequest,
+  res: Response,
+): Promise<Response> {
+  try {
+    const user = await User.findByPk(req.user.userId, {
+      attributes: [
+        'id',
+        'role_id',
+        'name',
+        'email',
+        'is_active',
+      ],
+      include: [
+        {
+          model: Role,
+          as: 'role',
+          attributes: ['id', 'name', 'description'],
+        },
+      ],
+    })
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User tidak ditemukan.',
+      })
+    }
+
+    if (!user.is_active) {
+      return res.status(403).json({
+        success: false,
+        message: 'Akun tidak aktif.',
+      })
+    }
+
+    if (user.role?.name !== 'customer') {
+      return res.status(403).json({
+        success: false,
+        message: 'Akses ditolak. Endpoint ini khusus customer.',
+      })
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        user: userPayload(user),
+      },
+    })
+  } catch (error: any) {
+    console.error('Customer me error:', error)
 
     return res.status(500).json({
       success: false,
