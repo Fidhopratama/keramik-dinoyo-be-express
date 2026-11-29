@@ -12,8 +12,9 @@ async function startServer() {
             console.log(`Keramik Dinoyo API listening on port ${PORT}.`);
         });
     }
-    catch {
+    catch (error) {
         console.error('Server startup failed; check application configuration.');
+        console.error(error);
         process.exit(1);
     }
 }

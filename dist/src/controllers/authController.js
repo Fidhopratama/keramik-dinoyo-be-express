@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.register = register;
 exports.login = login;
+exports.customerLogin = customerLogin;
 exports.me = me;
 exports.logout = logout;
 const bcrypt = require('bcrypt');
@@ -34,6 +35,7 @@ function userPayload(user) {
             : null,
     };
 }
+// REGISTER
 async function register(req, res) {
     try {
         const name = req.body.name?.trim();
@@ -73,7 +75,7 @@ async function register(req, res) {
                 message: 'Email sudah terdaftar.',
             });
         }
-        // Gunakan role yang memang tersedia di tabel Roles.
+        // Pendaftaran publik selalu menggunakan role customer.
         const userRole = await Role.findOne({
             where: { name: 'customer' },
         });
@@ -152,6 +154,7 @@ async function register(req, res) {
         });
     }
 }
+// LOGIN ADMIN
 async function login(req, res) {
     try {
         const email = req.body.email?.trim().toLowerCase();
@@ -191,6 +194,13 @@ async function login(req, res) {
                 message: 'Email atau password salah.',
             });
         }
+        // Hanya admin yang boleh login ke dashboard admin.
+        if (user.role?.name !== 'admin') {
+            return res.status(403).json({
+                success: false,
+                message: 'Akses ditolak. Halaman ini khusus admin.',
+            });
+        }
         const token = createToken(user);
         if (!token) {
             console.error('JWT_SECRET belum dikonfigurasi.');
@@ -216,6 +226,77 @@ async function login(req, res) {
         });
     }
 }
+// LOGIN CUSTOMER MOBILE
+async function customerLogin(req, res) {
+    try {
+        const email = req.body.email?.trim().toLowerCase();
+        const password = req.body.password;
+        if (!email || !password) {
+            return res.status(422).json({
+                success: false,
+                message: 'Email dan password wajib diisi.',
+            });
+        }
+        const user = await User.findOne({
+            where: { email },
+            include: [
+                {
+                    model: Role,
+                    as: 'role',
+                    attributes: ['id', 'name', 'description'],
+                },
+            ],
+        });
+        if (!user) {
+            return res.status(401).json({
+                success: false,
+                message: 'Email atau password salah.',
+            });
+        }
+        if (!user.is_active) {
+            return res.status(403).json({
+                success: false,
+                message: 'Akun tidak aktif.',
+            });
+        }
+        const passwordValid = await bcrypt.compare(password, user.password);
+        if (!passwordValid) {
+            return res.status(401).json({
+                success: false,
+                message: 'Email atau password salah.',
+            });
+        }
+        if (user.role?.name !== 'customer') {
+            return res.status(403).json({
+                success: false,
+                message: 'Akses ditolak. Login ini khusus customer.',
+            });
+        }
+        const token = createToken(user);
+        if (!token) {
+            return res.status(500).json({
+                success: false,
+                message: 'Konfigurasi autentikasi server belum lengkap.',
+            });
+        }
+        return res.json({
+            success: true,
+            message: 'Login berhasil.',
+            data: {
+                token,
+                user: userPayload(user),
+            },
+        });
+    }
+    catch (error) {
+        console.error('Customer login error:', error);
+        return res.status(500).json({
+            success: false,
+            message: 'Terjadi kesalahan pada server.',
+        });
+    }
+}
+// CEK SESSION ADMIN
 async function me(req, res) {
     try {
         const user = await User.findByPk(req.user.userId, {
@@ -246,6 +327,13 @@ async function me(req, res) {
                 message: 'Akun tidak aktif.',
             });
         }
+        // Periksa role terbaru langsung dari database.
+        if (user.role?.name !== 'admin') {
+            return res.status(403).json({
+                success: false,
+                message: 'Akses ditolak. Halaman ini khusus admin.',
+            });
+        }
         return res.json({
             success: true,
             data: {
@@ -261,6 +349,7 @@ async function me(req, res) {
         });
     }
 }
+// LOGOUT
 async function logout(_req, res) {
     return res.json({
         success: true,

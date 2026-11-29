@@ -292,6 +292,95 @@ export async function login(
   }
 }
 
+
+// LOGIN CUSTOMER MOBILE
+export async function customerLogin(
+  req: Request<{}, {}, LoginBody>,
+  res: Response,
+): Promise<Response> {
+  try {
+    const email = req.body.email?.trim().toLowerCase()
+    const password = req.body.password
+
+    if (!email || !password) {
+      return res.status(422).json({
+        success: false,
+        message: 'Email dan password wajib diisi.',
+      })
+    }
+
+    const user = await User.findOne({
+      where: { email },
+      include: [
+        {
+          model: Role,
+          as: 'role',
+          attributes: ['id', 'name', 'description'],
+        },
+      ],
+    })
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Email atau password salah.',
+      })
+    }
+
+    if (!user.is_active) {
+      return res.status(403).json({
+        success: false,
+        message: 'Akun tidak aktif.',
+      })
+    }
+
+    const passwordValid: boolean = await bcrypt.compare(
+      password,
+      user.password,
+    )
+
+    if (!passwordValid) {
+      return res.status(401).json({
+        success: false,
+        message: 'Email atau password salah.',
+      })
+    }
+
+    if (user.role?.name !== 'customer') {
+      return res.status(403).json({
+        success: false,
+        message: 'Akses ditolak. Login ini khusus customer.',
+      })
+    }
+
+    const token = createToken(user)
+
+    if (!token) {
+      return res.status(500).json({
+        success: false,
+        message: 'Konfigurasi autentikasi server belum lengkap.',
+      })
+    }
+
+    return res.json({
+      success: true,
+      message: 'Login berhasil.',
+      data: {
+        token,
+        user: userPayload(user),
+      },
+    })
+  } catch (error: any) {
+    console.error('Customer login error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Terjadi kesalahan pada server.',
+    })
+  }
+}
+
+
 // CEK SESSION ADMIN
 export async function me(
   req: AuthenticatedRequest,
