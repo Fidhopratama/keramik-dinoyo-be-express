@@ -8,7 +8,7 @@ interface ReviewParams {
 }
 
 interface ReviewBody {
-  product_id?: number | string
+  product_id?: number | string | null
   rating?: number | string
   comment?: string | null
   is_active?: boolean
@@ -125,10 +125,11 @@ export async function createReview(
   try {
     const { product_id, rating, comment } = req.body
 
-    if (!product_id || rating === undefined || rating === null || rating === '') {
+    // Rating wajib diisi.
+    if (rating === undefined || rating === null || rating === '') {
       return res.status(422).json({
         success: false,
-        message: 'product_id dan rating wajib diisi.',
+        message: 'Rating wajib diisi.',
       })
     }
 
@@ -145,6 +146,7 @@ export async function createReview(
       })
     }
 
+    // Pastikan user yang mengirim ulasan terdaftar.
     const userId = req.user.userId
     const user = await User.findByPk(userId)
 
@@ -155,20 +157,29 @@ export async function createReview(
       })
     }
 
-    const product = await Product.findByPk(product_id)
+    // product_id bersifat opsional.
+    // Jika dikirim, pastikan produknya benar-benar ada.
+    const normalizedProductId =
+      product_id === undefined || product_id === null || product_id === ''
+        ? null
+        : product_id
 
-    if (!product) {
-      return res.status(422).json({
-        success: false,
-        message: 'Produk tidak ditemukan.',
-      })
+    if (normalizedProductId !== null) {
+      const product = await Product.findByPk(normalizedProductId)
+
+      if (!product) {
+        return res.status(422).json({
+          success: false,
+          message: 'Produk tidak ditemukan.',
+        })
+      }
     }
 
     const review = await Review.create({
       user_id: userId,
-      product_id,
+      product_id: normalizedProductId,
       rating: numericRating,
-      comment: comment || null,
+      comment: comment?.trim() || null,
       is_active: true,
     })
 

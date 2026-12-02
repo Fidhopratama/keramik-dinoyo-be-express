@@ -88,10 +88,11 @@ async function getReviewById(req, res) {
 async function createReview(req, res) {
     try {
         const { product_id, rating, comment } = req.body;
-        if (!product_id || rating === undefined || rating === null || rating === '') {
+        // Rating wajib diisi.
+        if (rating === undefined || rating === null || rating === '') {
             return res.status(422).json({
                 success: false,
-                message: 'product_id dan rating wajib diisi.',
+                message: 'Rating wajib diisi.',
             });
         }
         const numericRating = Number(rating);
@@ -103,6 +104,7 @@ async function createReview(req, res) {
                 message: 'Rating harus berupa angka 1 sampai 5.',
             });
         }
+        // Pastikan user yang mengirim ulasan terdaftar.
         const userId = req.user.userId;
         const user = await User.findByPk(userId);
         if (!user) {
@@ -111,18 +113,25 @@ async function createReview(req, res) {
                 message: 'User tidak ditemukan.',
             });
         }
-        const product = await Product.findByPk(product_id);
-        if (!product) {
-            return res.status(422).json({
-                success: false,
-                message: 'Produk tidak ditemukan.',
-            });
+        // product_id bersifat opsional.
+        // Jika dikirim, pastikan produknya benar-benar ada.
+        const normalizedProductId = product_id === undefined || product_id === null || product_id === ''
+            ? null
+            : product_id;
+        if (normalizedProductId !== null) {
+            const product = await Product.findByPk(normalizedProductId);
+            if (!product) {
+                return res.status(422).json({
+                    success: false,
+                    message: 'Produk tidak ditemukan.',
+                });
+            }
         }
         const review = await Review.create({
             user_id: userId,
-            product_id,
+            product_id: normalizedProductId,
             rating: numericRating,
-            comment: comment || null,
+            comment: comment?.trim() || null,
             is_active: true,
         });
         const createdReview = await Review.findByPk(review.id, {

@@ -14,7 +14,7 @@ const Review = sequelize.define('Review', {
     },
     product_id: {
         type: DataTypes.BIGINT.UNSIGNED,
-        allowNull: false,
+        allowNull: true,
     },
     rating: {
         type: DataTypes.TINYINT.UNSIGNED,
