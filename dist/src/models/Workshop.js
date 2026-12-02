@@ -20,6 +20,10 @@ const Workshop = sequelize.define('Workshop', {
         type: DataTypes.STRING,
         allowNull: true,
     },
+    whatsapp: {
+        type: DataTypes.STRING(20),
+        allowNull: true,
+    },
     date: {
         type: DataTypes.DATEONLY,
         allowNull: false,

@@ -17,6 +17,7 @@ interface WorkshopBody {
   title?: string
   description?: string | null
   instructor?: string | null
+  whatsapp?: string | null
   date?: string
   start_time?: string
   end_time?: string
@@ -43,6 +44,7 @@ interface WorkshopUpdateData {
   title?: string
   description?: string | null
   instructor?: string | null
+  whatsapp?: string | null
   date?: string
   start_time?: string
   end_time?: string
@@ -144,6 +146,7 @@ export async function createWorkshop(
   res: Response,
 ): Promise<Response> {
   const image = req.body?.image
+
   if (
     (image !== undefined && image !== null && !isCloudinaryImageUrl(image)) ||
     (req.file && image !== undefined)
@@ -163,6 +166,7 @@ export async function createWorkshop(
       title,
       description,
       instructor,
+      whatsapp,
       date,
       start_time,
       end_time,
@@ -228,6 +232,7 @@ export async function createWorkshop(
       title,
       description: description || null,
       instructor: instructor || null,
+      whatsapp: whatsapp?.trim() || null,
       date,
       start_time,
       end_time,
@@ -272,6 +277,7 @@ export async function updateWorkshop(
   res: Response,
 ): Promise<Response> {
   const image = req.body?.image
+
   if (
     (image !== undefined && image !== null && !isCloudinaryImageUrl(image)) ||
     (req.file && image !== undefined)
@@ -306,6 +312,7 @@ export async function updateWorkshop(
       title,
       description,
       instructor,
+      whatsapp,
       date,
       start_time,
       end_time,
@@ -326,6 +333,10 @@ export async function updateWorkshop(
 
     if (instructor !== undefined) {
       updateData.instructor = instructor || null
+    }
+
+    if (whatsapp !== undefined) {
+      updateData.whatsapp = whatsapp?.trim() || null
     }
 
     if (date !== undefined) {

@@ -92,7 +92,7 @@ async function createWorkshop(req, res) {
         });
     }
     try {
-        const { title, description, instructor, date, start_time, end_time, capacity, location, status, } = req.body;
+        const { title, description, instructor, whatsapp, date, start_time, end_time, capacity, location, status, } = req.body;
         if (!title || !date || !start_time || !end_time) {
             if (req.file) {
                 deleteUploadedFile(`/uploads/workshops/${req.file.filename}`);
@@ -131,6 +131,7 @@ async function createWorkshop(req, res) {
             title,
             description: description || null,
             instructor: instructor || null,
+            whatsapp: whatsapp?.trim() || null,
             date,
             start_time,
             end_time,
@@ -185,7 +186,7 @@ async function updateWorkshop(req, res) {
                 message: 'Workshop tidak ditemukan.',
             });
         }
-        const { title, description, instructor, date, start_time, end_time, capacity, location, status, } = req.body;
+        const { title, description, instructor, whatsapp, date, start_time, end_time, capacity, location, status, } = req.body;
         const updateData = {};
         if (title !== undefined) {
             updateData.title = title;
@@ -195,6 +196,9 @@ async function updateWorkshop(req, res) {
         }
         if (instructor !== undefined) {
             updateData.instructor = instructor || null;
+        }
+        if (whatsapp !== undefined) {
+            updateData.whatsapp = whatsapp?.trim() || null;
         }
         if (date !== undefined) {
             updateData.date = date;

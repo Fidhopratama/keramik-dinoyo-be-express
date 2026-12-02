@@ -1,3 +1,4 @@
+
 const { DataTypes } = require('sequelize')
 
 const sequelize = require('../config/database')
@@ -23,6 +24,11 @@ const Workshop = sequelize.define(
 
     instructor: {
       type: DataTypes.STRING,
+      allowNull: true,
+    },
+
+    whatsapp: {
+      type: DataTypes.STRING(20),
       allowNull: true,
     },
 
