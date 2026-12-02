@@ -78,7 +78,7 @@ async function chatWithDinoyoAi({ message, history, }) {
         });
         const ai = new GoogleGenAI({ apiKey });
         const response = await ai.models.generateContent({
-            model: 'gemini-2.8-flash',
+            model: 'gemini-3.8-flash',
             contents: [
                 ...history.map((item) => ({
                     role: item.role === 'assistant' ? 'model' : 'user',
