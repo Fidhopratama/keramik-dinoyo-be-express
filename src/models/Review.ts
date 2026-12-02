@@ -30,6 +30,12 @@ const Review = sequelize.define(
       allowNull: true,
     },
 
+    tags: {
+  type: DataTypes.JSON,
+  allowNull: true,
+  defaultValue: [],
+},
+
     is_active: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

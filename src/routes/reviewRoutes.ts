@@ -1,7 +1,9 @@
+
 const express = require('express')
 
 const {
   getReviews,
+  getMyReviews,
   getReviewById,
   createReview,
   updateReview,
@@ -14,29 +16,15 @@ const router = express.Router()
 
 // Public
 router.get('/reviews', getReviews)
+
+// User login
+router.get('/reviews/mine', authenticateToken, getMyReviews)
+
+router.post('/reviews', authenticateToken, createReview)
+router.put('/reviews/:id', authenticateToken, updateReview)
+router.delete('/reviews/:id', authenticateToken, deleteReview)
+
+// Detail
 router.get('/reviews/:id', getReviewById)
-
-// User yang login boleh membuat review
-router.post(
-  '/reviews',
-  authenticateToken,
-  createReview,
-)
-
-// User boleh mengubah review miliknya.
-// Admin juga boleh mengubah review apa pun.
-router.put(
-  '/reviews/:id',
-  authenticateToken,
-  updateReview,
-)
-
-// User boleh menghapus review miliknya.
-// Admin juga boleh menghapus review apa pun.
-router.delete(
-  '/reviews/:id',
-  authenticateToken,
-  deleteReview,
-)
 
 module.exports = router

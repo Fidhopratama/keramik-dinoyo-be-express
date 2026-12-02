@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getReviews = getReviews;
+exports.getMyReviews = getMyReviews;
 exports.getReviewById = getReviewById;
 exports.createReview = createReview;
 exports.updateReview = updateReview;
@@ -12,25 +13,24 @@ function getErrorMessage(error) {
     }
     return 'Terjadi kesalahan database.';
 }
-// GET /api/reviews
+const reviewIncludes = [
+    {
+        model: User,
+        as: 'user',
+        attributes: ['id', 'name'],
+    },
+    {
+        model: Product,
+        as: 'product',
+        attributes: ['id', 'name', 'slug', 'image'],
+    },
+];
+// GET /api/reviews - daftar ulasan publik
 async function getReviews(_req, res) {
     try {
         const reviews = await Review.findAll({
-            where: {
-                is_active: true,
-            },
-            include: [
-                {
-                    model: User,
-                    as: 'user',
-                    attributes: ['id', 'name'],
-                },
-                {
-                    model: Product,
-                    as: 'product',
-                    attributes: ['id', 'name', 'slug', 'image'],
-                },
-            ],
+            where: { is_active: true },
+            include: reviewIncludes,
             order: [['id', 'DESC']],
         });
         return res.json({
@@ -47,22 +47,35 @@ async function getReviews(_req, res) {
         });
     }
 }
+// GET /api/reviews/mine - ulasan milik user login
+async function getMyReviews(req, res) {
+    try {
+        const reviews = await Review.findAll({
+            where: {
+                user_id: req.user.userId,
+            },
+            include: reviewIncludes,
+            order: [['id', 'DESC']],
+        });
+        return res.json({
+            success: true,
+            data: reviews,
+        });
+    }
+    catch (error) {
+        console.error('Get my reviews error:', error);
+        return res.status(500).json({
+            success: false,
+            message: 'Gagal mengambil ulasan Anda.',
+            error: getErrorMessage(error),
+        });
+    }
+}
 // GET /api/reviews/:id
 async function getReviewById(req, res) {
     try {
         const review = await Review.findByPk(req.params.id, {
-            include: [
-                {
-                    model: User,
-                    as: 'user',
-                    attributes: ['id', 'name'],
-                },
-                {
-                    model: Product,
-                    as: 'product',
-                    attributes: ['id', 'name', 'slug', 'image'],
-                },
-            ],
+            include: reviewIncludes,
         });
         if (!review) {
             return res.status(404).json({
@@ -87,8 +100,7 @@ async function getReviewById(req, res) {
 // POST /api/reviews
 async function createReview(req, res) {
     try {
-        const { product_id, rating, comment } = req.body;
-        // Rating wajib diisi.
+        const { product_id, rating, comment, tags } = req.body;
         if (rating === undefined || rating === null || rating === '') {
             return res.status(422).json({
                 success: false,
@@ -104,7 +116,12 @@ async function createReview(req, res) {
                 message: 'Rating harus berupa angka 1 sampai 5.',
             });
         }
-        // Pastikan user yang mengirim ulasan terdaftar.
+        if (tags !== undefined && !Array.isArray(tags)) {
+            return res.status(422).json({
+                success: false,
+                message: 'Format tag ulasan tidak valid.',
+            });
+        }
         const userId = req.user.userId;
         const user = await User.findByPk(userId);
         if (!user) {
@@ -113,8 +130,6 @@ async function createReview(req, res) {
                 message: 'User tidak ditemukan.',
             });
         }
-        // product_id bersifat opsional.
-        // Jika dikirim, pastikan produknya benar-benar ada.
         const normalizedProductId = product_id === undefined || product_id === null || product_id === ''
             ? null
             : product_id;
@@ -127,26 +142,22 @@ async function createReview(req, res) {
                 });
             }
         }
+        const normalizedTags = Array.isArray(tags)
+            ? [...new Set(tags
+                    .filter((tag) => typeof tag === 'string')
+                    .map((tag) => tag.trim())
+                    .filter(Boolean))]
+            : [];
         const review = await Review.create({
             user_id: userId,
             product_id: normalizedProductId,
             rating: numericRating,
             comment: comment?.trim() || null,
+            tags: normalizedTags,
             is_active: true,
         });
         const createdReview = await Review.findByPk(review.id, {
-            include: [
-                {
-                    model: User,
-                    as: 'user',
-                    attributes: ['id', 'name'],
-                },
-                {
-                    model: Product,
-                    as: 'product',
-                    attributes: ['id', 'name', 'slug', 'image'],
-                },
-            ],
+            include: reviewIncludes,
         });
         return res.status(201).json({
             success: true,
@@ -181,7 +192,7 @@ async function updateReview(req, res) {
                 message: 'Anda tidak memiliki izin untuk mengubah ulasan ini.',
             });
         }
-        const { rating, comment, is_active } = req.body;
+        const { rating, comment, is_active, tags } = req.body;
         if (rating !== undefined) {
             const numericRating = Number(rating);
             if (!Number.isInteger(numericRating) ||
@@ -195,9 +206,20 @@ async function updateReview(req, res) {
             review.rating = numericRating;
         }
         if (comment !== undefined) {
-            review.comment = comment;
+            review.comment = comment?.trim() || null;
         }
-        // Hanya admin yang boleh mengubah status aktif/nonaktif.
+        if (tags !== undefined) {
+            if (!Array.isArray(tags)) {
+                return res.status(422).json({
+                    success: false,
+                    message: 'Format tag ulasan tidak valid.',
+                });
+            }
+            review.tags = [...new Set(tags
+                    .filter((tag) => typeof tag === 'string')
+                    .map((tag) => tag.trim())
+                    .filter(Boolean))];
+        }
         if (is_active !== undefined && isAdmin) {
             review.is_active = is_active;
         }

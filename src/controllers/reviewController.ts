@@ -11,6 +11,7 @@ interface ReviewBody {
   product_id?: number | string | null
   rating?: number | string
   comment?: string | null
+  tags?: string[]
   is_active?: boolean
 }
 
@@ -34,28 +35,28 @@ function getErrorMessage(error: unknown): string {
   return 'Terjadi kesalahan database.'
 }
 
-// GET /api/reviews
+const reviewIncludes = [
+  {
+    model: User,
+    as: 'user',
+    attributes: ['id', 'name'],
+  },
+  {
+    model: Product,
+    as: 'product',
+    attributes: ['id', 'name', 'slug', 'image'],
+  },
+]
+
+// GET /api/reviews - daftar ulasan publik
 export async function getReviews(
   _req: Request,
   res: Response
 ): Promise<Response> {
   try {
     const reviews = await Review.findAll({
-      where: {
-        is_active: true,
-      },
-      include: [
-        {
-          model: User,
-          as: 'user',
-          attributes: ['id', 'name'],
-        },
-        {
-          model: Product,
-          as: 'product',
-          attributes: ['id', 'name', 'slug', 'image'],
-        },
-      ],
+      where: { is_active: true },
+      include: reviewIncludes,
       order: [['id', 'DESC']],
     })
 
@@ -74,6 +75,35 @@ export async function getReviews(
   }
 }
 
+// GET /api/reviews/mine - ulasan milik user login
+export async function getMyReviews(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<Response> {
+  try {
+    const reviews = await Review.findAll({
+      where: {
+        user_id: req.user.userId,
+      },
+      include: reviewIncludes,
+      order: [['id', 'DESC']],
+    })
+
+    return res.json({
+      success: true,
+      data: reviews,
+    })
+  } catch (error: unknown) {
+    console.error('Get my reviews error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengambil ulasan Anda.',
+      error: getErrorMessage(error),
+    })
+  }
+}
+
 // GET /api/reviews/:id
 export async function getReviewById(
   req: Request<ReviewParams>,
@@ -81,18 +111,7 @@ export async function getReviewById(
 ): Promise<Response> {
   try {
     const review = await Review.findByPk(req.params.id, {
-      include: [
-        {
-          model: User,
-          as: 'user',
-          attributes: ['id', 'name'],
-        },
-        {
-          model: Product,
-          as: 'product',
-          attributes: ['id', 'name', 'slug', 'image'],
-        },
-      ],
+      include: reviewIncludes,
     })
 
     if (!review) {
@@ -123,9 +142,8 @@ export async function createReview(
   res: Response
 ): Promise<Response> {
   try {
-    const { product_id, rating, comment } = req.body
+    const { product_id, rating, comment, tags } = req.body
 
-    // Rating wajib diisi.
     if (rating === undefined || rating === null || rating === '') {
       return res.status(422).json({
         success: false,
@@ -146,7 +164,13 @@ export async function createReview(
       })
     }
 
-    // Pastikan user yang mengirim ulasan terdaftar.
+    if (tags !== undefined && !Array.isArray(tags)) {
+      return res.status(422).json({
+        success: false,
+        message: 'Format tag ulasan tidak valid.',
+      })
+    }
+
     const userId = req.user.userId
     const user = await User.findByPk(userId)
 
@@ -157,8 +181,6 @@ export async function createReview(
       })
     }
 
-    // product_id bersifat opsional.
-    // Jika dikirim, pastikan produknya benar-benar ada.
     const normalizedProductId =
       product_id === undefined || product_id === null || product_id === ''
         ? null
@@ -175,27 +197,26 @@ export async function createReview(
       }
     }
 
+    const normalizedTags = Array.isArray(tags)
+      ? [...new Set(
+          tags
+            .filter((tag): tag is string => typeof tag === 'string')
+            .map((tag) => tag.trim())
+            .filter(Boolean)
+        )]
+      : []
+
     const review = await Review.create({
       user_id: userId,
       product_id: normalizedProductId,
       rating: numericRating,
       comment: comment?.trim() || null,
+      tags: normalizedTags,
       is_active: true,
     })
 
     const createdReview = await Review.findByPk(review.id, {
-      include: [
-        {
-          model: User,
-          as: 'user',
-          attributes: ['id', 'name'],
-        },
-        {
-          model: Product,
-          as: 'product',
-          attributes: ['id', 'name', 'slug', 'image'],
-        },
-      ],
+      include: reviewIncludes,
     })
 
     return res.status(201).json({
@@ -239,7 +260,7 @@ export async function updateReview(
       })
     }
 
-    const { rating, comment, is_active } = req.body
+    const { rating, comment, is_active, tags } = req.body
 
     if (rating !== undefined) {
       const numericRating = Number(rating)
@@ -259,10 +280,25 @@ export async function updateReview(
     }
 
     if (comment !== undefined) {
-      review.comment = comment
+      review.comment = comment?.trim() || null
     }
 
-    // Hanya admin yang boleh mengubah status aktif/nonaktif.
+    if (tags !== undefined) {
+      if (!Array.isArray(tags)) {
+        return res.status(422).json({
+          success: false,
+          message: 'Format tag ulasan tidak valid.',
+        })
+      }
+
+      review.tags = [...new Set(
+        tags
+          .filter((tag): tag is string => typeof tag === 'string')
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+      )]
+    }
+
     if (is_active !== undefined && isAdmin) {
       review.is_active = is_active
     }
