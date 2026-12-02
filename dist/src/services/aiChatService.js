@@ -2,25 +2,68 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const { Op } = require('sequelize');
 const { Product, Category, Shop, Workshop } = require('../models');
+const MODEL_CANDIDATES = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function isRetryableError(error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return /503|500|502|504|429|UNAVAILABLE|RESOURCE_EXHAUSTED|NOT_FOUND/i.test(message);
+}
+async function generateWithFallback(ai, request) {
+    let lastError;
+    for (let i = 0; i < MODEL_CANDIDATES.length; i++) {
+        const model = MODEL_CANDIDATES[i];
+        try {
+            console.log(`Dinoyo AI mencoba model: ${model}`);
+            const response = await ai.models.generateContent({
+                model,
+                ...request,
+            });
+            console.log(`Dinoyo AI berhasil menggunakan: ${model}`);
+            return response;
+        }
+        catch (error) {
+            lastError = error;
+            console.error(`Dinoyo AI model ${model} gagal:`, error instanceof Error ? error.message : String(error));
+            if (!isRetryableError(error)) {
+                throw error;
+            }
+            // Beri jeda sebelum mencoba model cadangan.
+            if (i < MODEL_CANDIDATES.length - 1) {
+                await sleep(1200);
+            }
+        }
+    }
+    throw lastError;
+}
 async function chatWithDinoyoAi({ message, history, }) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
         throw new Error('GEMINI_API_KEY belum dikonfigurasi di backend.');
     }
     try {
-        // Dynamic import karena SDK Gemini menggunakan ES Module.
         const { GoogleGenAI } = await import('@google/genai');
         const today = new Date().toISOString().slice(0, 10);
-        // Mengambil data aktual dari database.
         const [products, categories, shops, workshops] = await Promise.all([
             Product.findAll({
                 where: { status: 'active' },
-                attributes: ['name', 'description', 'price', 'stock'],
+                attributes: [
+                    'name',
+                    'description',
+                    'price',
+                    'stock',
+                ],
                 include: [
                     {
                         model: Shop,
                         as: 'shop',
-                        attributes: ['name', 'address', 'whatsapp'],
+                        attributes: [
+                            'name',
+                            'address',
+                            'whatsapp',
+                        ],
                         where: { is_active: true },
                         required: true,
                     },
@@ -77,8 +120,7 @@ async function chatWithDinoyoAi({ message, history, }) {
             workshops: workshops.map((item) => item.get({ plain: true })),
         });
         const ai = new GoogleGenAI({ apiKey });
-        const response = await ai.models.generateContent({
-            model: 'gemini-3.8-flash',
+        const response = await generateWithFallback(ai, {
             contents: [
                 ...history.map((item) => ({
                     role: item.role === 'assistant' ? 'model' : 'user',
@@ -130,7 +172,7 @@ ${databaseContext}
         };
     }
     catch (error) {
-        console.error('Dinoyo AI Gemini request failed:', error instanceof Error ? error.message : 'Unknown error');
+        console.error('Dinoyo AI chat failed:', error instanceof Error ? error.message : String(error));
         throw new Error('Dinoyo AI sedang tidak dapat dihubungi. Coba lagi nanti.');
     }
 }

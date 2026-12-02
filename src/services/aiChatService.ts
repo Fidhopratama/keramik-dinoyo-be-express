@@ -13,6 +13,65 @@ interface ChatWithDinoyoAiParams {
   history: ChatMessage[]
 }
 
+const MODEL_CANDIDATES = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+]
+
+const sleep = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms))
+
+function isRetryableError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message : String(error)
+
+  return /503|500|502|504|429|UNAVAILABLE|RESOURCE_EXHAUSTED|NOT_FOUND/i.test(
+    message,
+  )
+}
+
+async function generateWithFallback(
+  ai: any,
+  request: any,
+): Promise<any> {
+  let lastError: unknown
+
+  for (let i = 0; i < MODEL_CANDIDATES.length; i++) {
+    const model = MODEL_CANDIDATES[i]
+
+    try {
+      console.log(`Dinoyo AI mencoba model: ${model}`)
+
+      const response = await ai.models.generateContent({
+        model,
+        ...request,
+      })
+
+      console.log(`Dinoyo AI berhasil menggunakan: ${model}`)
+
+      return response
+    } catch (error: unknown) {
+      lastError = error
+
+      console.error(
+        `Dinoyo AI model ${model} gagal:`,
+        error instanceof Error ? error.message : String(error),
+      )
+
+      if (!isRetryableError(error)) {
+        throw error
+      }
+
+      // Beri jeda sebelum mencoba model cadangan.
+      if (i < MODEL_CANDIDATES.length - 1) {
+        await sleep(1200)
+      }
+    }
+  }
+
+  throw lastError
+}
+
 async function chatWithDinoyoAi({
   message,
   history,
@@ -20,92 +79,110 @@ async function chatWithDinoyoAi({
   const apiKey = process.env.GEMINI_API_KEY
 
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY belum dikonfigurasi di backend.')
+    throw new Error(
+      'GEMINI_API_KEY belum dikonfigurasi di backend.',
+    )
   }
 
   try {
-    // Dynamic import karena SDK Gemini menggunakan ES Module.
     const { GoogleGenAI } = await import('@google/genai')
 
     const today = new Date().toISOString().slice(0, 10)
 
-    // Mengambil data aktual dari database.
-    const [products, categories, shops, workshops] = await Promise.all([
-      Product.findAll({
-        where: { status: 'active' },
-        attributes: ['name', 'description', 'price', 'stock'],
-        include: [
-          {
-            model: Shop,
-            as: 'shop',
-            attributes: ['name', 'address', 'whatsapp'],
-            where: { is_active: true },
-            required: true,
+    const [products, categories, shops, workshops] =
+      await Promise.all([
+        Product.findAll({
+          where: { status: 'active' },
+          attributes: [
+            'name',
+            'description',
+            'price',
+            'stock',
+          ],
+          include: [
+            {
+              model: Shop,
+              as: 'shop',
+              attributes: [
+                'name',
+                'address',
+                'whatsapp',
+              ],
+              where: { is_active: true },
+              required: true,
+            },
+            {
+              model: Category,
+              as: 'category',
+              attributes: ['name'],
+              required: false,
+            },
+          ],
+          limit: 30,
+        }),
+
+        Category.findAll({
+          where: { is_active: true },
+          attributes: ['name', 'description'],
+          limit: 30,
+        }),
+
+        Shop.findAll({
+          where: { is_active: true },
+          attributes: [
+            'name',
+            'description',
+            'address',
+            'whatsapp',
+            'instagram',
+            'tiktok',
+          ],
+          limit: 20,
+        }),
+
+        Workshop.findAll({
+          where: {
+            status: 'upcoming',
+            date: { [Op.gte]: today },
           },
-          {
-            model: Category,
-            as: 'category',
-            attributes: ['name'],
-            required: false,
-          },
-        ],
-        limit: 30,
-      }),
-
-      Category.findAll({
-        where: { is_active: true },
-        attributes: ['name', 'description'],
-        limit: 30,
-      }),
-
-      Shop.findAll({
-        where: { is_active: true },
-        attributes: [
-          'name',
-          'description',
-          'address',
-          'whatsapp',
-          'instagram',
-          'tiktok',
-        ],
-        limit: 20,
-      }),
-
-      Workshop.findAll({
-        where: {
-          status: 'upcoming',
-          date: { [Op.gte]: today },
-        },
-        attributes: [
-          'title',
-          'description',
-          'instructor',
-          'date',
-          'start_time',
-          'end_time',
-          'capacity',
-          'location',
-          'status',
-        ],
-        order: [['date', 'ASC']],
-        limit: 10,
-      }),
-    ])
+          attributes: [
+            'title',
+            'description',
+            'instructor',
+            'date',
+            'start_time',
+            'end_time',
+            'capacity',
+            'location',
+            'status',
+          ],
+          order: [['date', 'ASC']],
+          limit: 10,
+        }),
+      ])
 
     const databaseContext = JSON.stringify({
-      products: products.map((item: any) => item.get({ plain: true })),
-      categories: categories.map((item: any) => item.get({ plain: true })),
-      shops: shops.map((item: any) => item.get({ plain: true })),
-      workshops: workshops.map((item: any) => item.get({ plain: true })),
+      products: products.map((item: any) =>
+        item.get({ plain: true }),
+      ),
+      categories: categories.map((item: any) =>
+        item.get({ plain: true }),
+      ),
+      shops: shops.map((item: any) =>
+        item.get({ plain: true }),
+      ),
+      workshops: workshops.map((item: any) =>
+        item.get({ plain: true }),
+      ),
     })
 
     const ai = new GoogleGenAI({ apiKey })
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+    const response = await generateWithFallback(ai, {
       contents: [
         ...history.map((item) => ({
-          role: item.role === 'assistant' ? 'model' : 'user',
+          role:
+            item.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: item.content }],
         })),
         {
@@ -157,11 +234,13 @@ ${databaseContext}
     }
   } catch (error: unknown) {
     console.error(
-      'Dinoyo AI Gemini request failed:',
-      error instanceof Error ? error.message : 'Unknown error',
+      'Dinoyo AI chat failed:',
+      error instanceof Error ? error.message : String(error),
     )
 
-    throw new Error('Dinoyo AI sedang tidak dapat dihubungi. Coba lagi nanti.')
+    throw new Error(
+      'Dinoyo AI sedang tidak dapat dihubungi. Coba lagi nanti.',
+    )
   }
 }
 
