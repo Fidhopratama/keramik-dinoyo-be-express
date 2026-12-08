@@ -2,6 +2,7 @@ const express = require('express')
 
 const {
   getDashboard,
+  getMonthlyUserRegistrations,
 } = require('../controllers/dashboardController')
 
 const authenticateToken = require('../middleware/auth')
@@ -14,6 +15,13 @@ router.get(
   authenticateToken,
   authorizeRole('admin'),
   getDashboard,
+)
+
+router.get(
+  '/dashboard/user-growth',
+  authenticateToken,
+  authorizeRole('admin'),
+  getMonthlyUserRegistrations,
 )
 
 module.exports = router

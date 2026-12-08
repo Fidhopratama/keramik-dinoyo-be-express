@@ -1,5 +1,6 @@
 
 import type { Request, Response } from 'express'
+const { col, fn, Op } = require('sequelize')
 
 const {
   User,
@@ -95,6 +96,70 @@ export async function getDashboard(
     return res.status(500).json({
       success: false,
       message: 'Gagal mengambil data dashboard.',
+    })
+  }
+}
+
+export async function getMonthlyUserRegistrations(
+  _req: Request,
+  res: Response
+): Promise<Response> {
+  try {
+    const now = new Date()
+    const firstMonth = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+    const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    const monthExpression = fn('DATE_FORMAT', col('created_at'), '%Y-%m')
+
+    const registrations = await User.findAll({
+      attributes: [
+        [monthExpression, 'month'],
+        [fn('COUNT', col('id')), 'value'],
+      ],
+      where: {
+        created_at: {
+          [Op.gte]: firstMonth,
+          [Op.lt]: nextMonth,
+        },
+      },
+      group: [monthExpression],
+      raw: true,
+    })
+
+    const registrationsByMonth = new Map(
+      registrations.map((registration: { month: string; value: number | string }) => [
+        registration.month,
+        Number(registration.value),
+      ]),
+    )
+
+    const monthlyRegistrations = Array.from({ length: 6 }, (_, index) => {
+      const monthDate = new Date(
+        firstMonth.getFullYear(),
+        firstMonth.getMonth() + index,
+        1,
+      )
+      const month = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, '0')}`
+      const value = registrationsByMonth.get(month) ?? 0
+
+      if (!Number.isFinite(value)) {
+        throw new Error(`Jumlah pendaftaran untuk ${month} tidak valid.`)
+      }
+
+      return { month, value }
+    })
+
+    return res.json({
+      success: true,
+      data: {
+        monthly_registrations: monthlyRegistrations,
+      },
+    })
+  } catch (error: unknown) {
+    console.error('Get monthly user registrations error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal mengambil data pertumbuhan pengguna.',
     })
   }
 }
